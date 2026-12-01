@@ -21,10 +21,6 @@
 #   INPUT 1:-  bash test_fips203.sh
 #   OUTPUT 1:- PASS: ML-KEM-512 / PASS: ML-KEM-768 / PASS: ML-KEM-1024
 #              ALL TESTS PASSED
-#
-# COMMIT BLOCK
-#   git add 2027/pqc/tests/test_fips203.sh 2027/pqc/AGENTS.md
-#   git commit -m "Add monolithic FIPS 203 end-to-end test script"
 # ---------------------------------------------------------------------------
 
 set -u
