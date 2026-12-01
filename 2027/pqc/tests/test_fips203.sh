@@ -79,6 +79,10 @@ ExpectedSizes() {
 			DK=3168
 			CT=1568
 			;;
+		*)
+			Log "ERROR: Unsupported parameter set: $1"
+			return 1
+			;;
 	esac
 }
 
