@@ -50,6 +50,7 @@ class KeyGenResponse(BaseModel):
 class EncapsulationRequest(BaseModel):
     parameter_set: Literal[512, 768, 1024]
     ek_hex: str
+    confirm: bool = False
 
 
 class EncapsulationResponse(BaseModel):
@@ -61,13 +62,17 @@ class EncapsulationResponse(BaseModel):
     outputs: dict[str, Artifact]
     ct_hex: str
     shared_secret_hex: str
+    msg_hex: Optional[str] = None
+    confirmation_enabled: bool = False
 
 
 class DecapsulationRequest(BaseModel):
     parameter_set: Literal[512, 768, 1024]
     dk_hex: str
-    ct_hex: str
+    ct_hex: Optional[str] = None
     expected_shared_secret_hex: Optional[str] = None
+    msg_hex: Optional[str] = None
+    confirm: bool = False
 
 
 class DecapsulationResponse(BaseModel):
@@ -79,3 +84,5 @@ class DecapsulationResponse(BaseModel):
     outputs: dict[str, Artifact]
     shared_secret_hex: str
     matches_encapsulation: Optional[bool] = None
+    aead_authenticated: Optional[bool] = None
+    decrypted_message: Optional[str] = None

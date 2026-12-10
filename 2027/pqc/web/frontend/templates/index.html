@@ -126,6 +126,10 @@
           <textarea id="encapEkPaste" class="artifact-input" data-source-panel="encap-ek-paste" placeholder="9b7e79c7954ff36d..."></textarea>
           <input id="encapEkUpload" class="artifact-upload" data-source-panel="encap-ek-upload" type="file" accept=".bin,application/octet-stream">
         </div>
+        <div class="field-block">
+          <span class="field-label">CONFIRMATION</span>
+          <label class="check-control"><input id="encapConfirm" type="checkbox"> CREATE msg.bin with AEAD confirmation</label>
+        </div>
         <div class="action-row"><button id="encapButton" class="run-button" type="button">RUN ENCAPSULATION</button></div>
         <p id="encapError" class="error" role="alert"></p>
       </div>
@@ -145,6 +149,11 @@
             <div class="output-heading"><h3>K <span class="muted">/ SHARED SECRET</span></h3><span id="encapSecretSize" class="byte-count">—</span></div>
             <pre id="encapSecretPreview" class="key-value secret-value">—</pre>
             <div class="output-actions"><button type="button" class="inline-action" data-operation-copy="encap-secret">COPY HEX</button><a id="encapSecretDownload" class="inline-action" href="#">DOWNLOAD .BIN ↓</a></div>
+          </article>
+          <article id="encapAeadOutput" class="output" hidden>
+            <div class="output-heading"><h3>msg <span class="muted">/ AEAD PAYLOAD</span></h3><span id="msgSize" class="byte-count">—</span></div>
+            <pre id="msgPreview" class="key-value">—</pre>
+            <div class="output-actions"><button type="button" class="inline-action" data-operation-copy="msg">COPY HEX</button><a id="msgDownload" class="inline-action" href="#">DOWNLOAD .BIN ↓</a></div>
           </article>
         </div>
       </div>
@@ -179,6 +188,21 @@
           <textarea id="decapCtPaste" class="artifact-input" data-source-panel="decap-ct-paste" placeholder="9b7e79c7954ff36d..."></textarea>
           <input id="decapCtUpload" class="artifact-upload" data-source-panel="decap-ct-upload" type="file" accept=".bin,application/octet-stream">
         </div>
+        <div class="field-block">
+          <span class="field-label">CONFIRMATION</span>
+          <label class="check-control"><input id="decapConfirm" type="checkbox"> VERIFY with msg.bin</label>
+        </div>
+        <div id="decapMsgField" class="artifact-field" hidden>
+          <span class="field-label">AEAD PAYLOAD INPUT</span>
+          <div class="source-control" role="group" aria-label="AEAD payload input format">
+            <label><input type="radio" name="decap-msg-source" value="generated" checked> GENERATED msg</label>
+            <label><input type="radio" name="decap-msg-source" value="paste"> PASTE HEX</label>
+            <label><input type="radio" name="decap-msg-source" value="upload"> UPLOAD .BIN</label>
+          </div>
+          <p id="decapMsgStatus" class="artifact-status muted">Run encapsulation with confirmation enabled above.</p>
+          <textarea id="decapMsgPaste" class="artifact-input" data-source-panel="decap-msg-paste" placeholder="paste msg.bin hex..."></textarea>
+          <input id="decapMsgUpload" class="artifact-upload" data-source-panel="decap-msg-upload" type="file" accept=".bin,application/octet-stream">
+        </div>
         <div class="action-row"><button id="decapButton" class="run-button" type="button">RUN DECAPSULATION</button></div>
         <p id="decapError" class="error" role="alert"></p>
       </div>
@@ -197,6 +221,8 @@
           <article class="output verification-output">
             <div class="output-heading"><h3>K = K' <span class="muted">/ VERIFICATION</span></h3></div>
             <p id="matchStatus" class="match-status">Awaiting comparison.</p>
+            <p id="aeadStatus" class="match-status"></p>
+            <pre id="decryptedMessage" class="key-value secret-value" hidden>—</pre>
           </article>
         </div>
       </div>

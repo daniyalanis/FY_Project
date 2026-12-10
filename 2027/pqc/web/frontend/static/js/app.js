@@ -34,7 +34,7 @@ function refreshSource(group) {
 function artifactHex(group) {
   const source = activeSource(group);
   const value = source === "generated"
-    ? { "encap-ek": state.result?.ek_hex, "decap-dk": state.result?.dk_hex, "decap-ct": state.encap?.ct_hex }[group]
+    ? { "encap-ek": state.result?.ek_hex, "decap-dk": state.result?.dk_hex, "decap-ct": state.encap?.ct_hex, "decap-msg": state.encap?.msg_hex }[group]
     : source === "paste"
       ? document.querySelector(`[data-source-panel="${group}-paste"]`).value
       : uploadedArtifacts.get(group);
@@ -55,15 +55,19 @@ document.querySelectorAll('input[type="radio"][name$="-source"]').forEach((radio
 
 document.querySelectorAll(".artifact-upload").forEach((input) => {
   input.addEventListener("change", async () => {
-    const group = { encapEkUpload: "encap-ek", decapDkUpload: "decap-dk", decapCtUpload: "decap-ct" }[input.id];
+    const group = { encapEkUpload: "encap-ek", decapDkUpload: "decap-dk", decapCtUpload: "decap-ct", decapMsgUpload: "decap-msg" }[input.id];
     const file = input.files?.[0];
     if (!file) return;
     uploadedArtifacts.set(group, bytesToHex(await file.arrayBuffer()));
-    setStatus(group === "encap-ek" ? "encapEkStatus" : group === "decap-dk" ? "decapDkStatus" : "decapCtStatus", `${file.name} · ${file.size} bytes loaded.`);
+    setStatus(group === "encap-ek" ? "encapEkStatus" : group === "decap-dk" ? "decapDkStatus" : group === "decap-ct" ? "decapCtStatus" : "decapMsgStatus", `${file.name} · ${file.size} bytes loaded.`);
   });
 });
 
-["encap-ek", "decap-dk", "decap-ct"].forEach(refreshSource);
+["encap-ek", "decap-dk", "decap-ct", "decap-msg"].forEach(refreshSource);
+
+byId("decapConfirm").addEventListener("change", () => {
+  byId("decapMsgField").hidden = !byId("decapConfirm").checked;
+});
 
 function appendLog(message, muted = false) {
   const entry = document.createElement("p");
@@ -237,7 +241,11 @@ byId("resetButton").addEventListener("click", () => {
   setStatus("decapDkStatus", "Generate a key pair above to use its decapsulation key.");
   setStatus("decapCtStatus", "Run encapsulation above to use its ciphertext.");
   byId("encapOutput").hidden = true;
+  byId("encapAeadOutput").hidden = true;
   byId("decapOutput").hidden = true;
+  byId("decapConfirm").checked = false;
+  byId("encapConfirm").checked = false;
+  byId("decapMsgField").hidden = true;
   resetOperationLog("encapEventLog");
   resetOperationLog("decapEventLog");
   appendOperationLog("encapEventLog", "Awaiting request.", true);
@@ -256,7 +264,7 @@ byId("encapButton").addEventListener("click", async () => {
     const response = await fetch("/api/operations/encapsulate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ parameter_set: state.parameterSet, ek_hex: ekHex }),
+      body: JSON.stringify({ parameter_set: state.parameterSet, ek_hex: ekHex, confirm: byId("encapConfirm").checked }),
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.detail || "Encapsulation failed.");
@@ -267,6 +275,13 @@ byId("encapButton").addEventListener("click", async () => {
     byId("encapSecretSize").textContent = `${body.outputs.shared_secret.size_bytes} B`;
     byId("encapSecretPreview").textContent = body.shared_secret_hex;
     byId("encapSecretDownload").href = body.outputs.shared_secret.download_url;
+    if (body.confirmation_enabled) {
+      byId("msgSize").textContent = `${body.outputs.msg.size_bytes} B`;
+      byId("msgPreview").textContent = `${body.msg_hex.slice(0, 256)}…`;
+      byId("msgDownload").href = body.outputs.msg.download_url;
+      byId("encapAeadOutput").hidden = false;
+      setStatus("decapMsgStatus", `Generated msg · ${body.outputs.msg.size_bytes} bytes.`);
+    }
     setStatus("decapCtStatus", `Generated c · ${body.outputs.ct.size_bytes} bytes.`);
     byId("encapOutput").hidden = false;
     appendOperationLog("encapEventLog", "Encapsulation completed.");
@@ -283,12 +298,15 @@ byId("decapButton").addEventListener("click", async () => {
   byId("decapOutput").hidden = true;
   resetOperationLog("decapEventLog");
   try {
+    const confirm = byId("decapConfirm").checked;
     const payload = {
       parameter_set: state.parameterSet,
       dk_hex: artifactHex("decap-dk"),
-      ct_hex: artifactHex("decap-ct"),
+      confirm,
       expected_shared_secret_hex: state.encap?.shared_secret_hex,
     };
+    if (confirm) payload.msg_hex = artifactHex("decap-msg");
+    else payload.ct_hex = artifactHex("decap-ct");
     appendOperationLog("decapEventLog", `Request accepted · ML-KEM-${state.parameterSet}.`);
     appendOperationLog("decapEventLog", "Calling ML_KEM_Decaps().");
     const response = await fetch("/api/operations/decapsulate", {
@@ -304,9 +322,18 @@ byId("decapButton").addEventListener("click", async () => {
     byId("decapDownload").href = body.outputs.shared_secret.download_url;
     const matchStatus = byId("matchStatus");
     matchStatus.className = `match-status ${body.matches_encapsulation ? "match" : body.matches_encapsulation === false ? "mismatch" : ""}`;
-    matchStatus.textContent = body.matches_encapsulation === null
-      ? "No encapsulation secret supplied for comparison."
-      : body.matches_encapsulation ? "MATCH — shared secrets are identical." : "MISMATCH — shared secrets differ.";
+    matchStatus.textContent = confirm
+      ? "K' derived from the ciphertext contained in msg.bin."
+      : body.matches_encapsulation === null
+        ? "No encapsulation secret supplied for comparison."
+        : body.matches_encapsulation ? "MATCH — shared secrets are identical." : "MISMATCH — shared secrets differ.";
+    const aeadStatus = byId("aeadStatus");
+    aeadStatus.className = `match-status ${body.aead_authenticated ? "match" : body.aead_authenticated === false ? "mismatch" : ""}`;
+    aeadStatus.textContent = body.aead_authenticated === null || body.aead_authenticated === undefined
+      ? ""
+      : body.aead_authenticated ? "AEAD authentication passed." : "AEAD authentication failed.";
+    byId("decryptedMessage").hidden = !body.aead_authenticated;
+    if (body.aead_authenticated) byId("decryptedMessage").textContent = body.decrypted_message;
     byId("decapOutput").hidden = false;
     appendOperationLog("decapEventLog", body.matches_encapsulation === false ? "Decapsulation completed with a mismatch." : "Decapsulation completed.");
     appendOperationLog("decapEventLog", `K' · ${body.outputs.shared_secret.size_bytes} bytes.`);
@@ -320,6 +347,8 @@ document.querySelectorAll("[data-operation-copy]").forEach((button) => {
   button.addEventListener("click", async () => {
     const value = button.dataset.operationCopy === "ct"
       ? state.encap?.ct_hex
+      : button.dataset.operationCopy === "msg"
+        ? state.encap?.msg_hex
       : button.dataset.operationCopy === "encap-secret"
         ? state.encap?.shared_secret_hex
         : state.decap?.shared_secret_hex;
