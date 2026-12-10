@@ -130,6 +130,7 @@
 
 from keygen import *
 import sys
+import os
 import secrets
 import time
 
@@ -238,9 +239,20 @@ def ML_KEM_Encaps_Internal(Ek, ParameterSet, M=None):
 		A pair (K, c): 32-byte shared secret and ciphertext.
 	"""
 	# ML-KEM.Encaps_internal.
-	if (ParameterSet not in PARAMETER_SETS):
+	if ((not isinstance(ParameterSet, int)) or (ParameterSet not in PARAMETER_SETS)):
 		raise ValueError("parameter_set should be 512, 768 or 1024.")
 	Params = PARAMETER_SETS[ParameterSet]
+	if (not isinstance(Ek, (bytes, bytearray, memoryview))):
+		raise ValueError("Encapsulation key must be bytes of the correct length.")
+	if ((M is not None) and (not isinstance(M, (bytes, bytearray, memoryview)))):
+		raise ValueError("Message must be a 32-byte bytes object.")
+	Ek = bytes(Ek)
+	if (len(Ek) != 384 * Params["k"] + 32):
+		raise ValueError("Encapsulation key must be bytes of the correct length.")
+	if (M is not None):
+		M = bytes(M)
+		if (len(M) != 32):
+			raise ValueError("Message must be a 32-byte bytes object.")
 	if (M is None):
 		M = secrets.token_bytes(32)
 	K, R = G(M + H(Ek))
@@ -261,11 +273,14 @@ def ML_KEM_Encaps(Ek, ParameterSet):
 	"""
 	# ML-KEM.Encaps (FIPS 203, Algorithm 20), including the encapsulation key
 	# type and modulus checks from Section 7.2.
-	if (ParameterSet not in PARAMETER_SETS):
+	if ((not isinstance(ParameterSet, int)) or (ParameterSet not in PARAMETER_SETS)):
 		raise ValueError("parameter_set should be 512, 768 or 1024.")
 	k = PARAMETER_SETS[ParameterSet]["k"]
+	if (not isinstance(Ek, (bytes, bytearray, memoryview))):
+		raise ValueError("Encapsulation key must be bytes of the correct length.")
+	Ek = bytes(Ek)
 	if (len(Ek) != 384 * k + 32):
-		raise ValueError("Encapsulation key has the wrong length.")
+		raise ValueError("Encapsulation key must be bytes of the correct length.")
 	T_decoded = []
 	for j in range(k):
 		T_decoded += ByteDecode(Ek[384 * j:384 * (j + 1)], 12)
@@ -304,10 +319,26 @@ def Main():
 		K, Ct = ML_KEM_Encaps(Ek, Parameter_Set)
 		Duration = time.time() - Start_Time
 
-		with open("ct.bin", "wb") as Ct_File:
-			Ct_File.write(Ct)
-		with open("K_encap.bin", "wb") as K_File:
-			K_File.write(K)
+		for Output_File in ("ct.bin", "K_encap.bin"):
+			if (os.path.isdir(Output_File)):
+				raise IsADirectoryError(21, "Is a directory", Output_File)
+		try:
+			with open("ct.bin.tmp", "wb") as Ct_File:
+				Ct_File.write(Ct)
+			K_Fd = os.open("K_encap.bin.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+			os.fchmod(K_Fd, 0o600)
+			with os.fdopen(K_Fd, "wb") as K_File:
+				K_File.write(K)
+			os.replace("ct.bin.tmp", "ct.bin")
+			os.replace("K_encap.bin.tmp", "K_encap.bin")
+		except Exception:
+			for Temp_File in ("ct.bin.tmp", "K_encap.bin.tmp"):
+				if (os.path.exists(Temp_File)):
+					try:
+						os.remove(Temp_File)
+					except OSError:
+						pass
+			raise
 
 		print(f"ML-KEM-{Parameter_Set} encapsulation done.")
 		print(f"ek.bin : {len(Ek)} bytes")
