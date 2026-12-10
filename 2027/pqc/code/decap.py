@@ -218,10 +218,22 @@ def ML_KEM_Decaps_Internal(Dk, C, ParameterSet):
 		A 32-byte shared secret; J(z || c) if re-encryption does not match c.
 	"""
 	# ML-KEM.Decaps_internal (FIPS 203, Algorithm 18).
-	if (ParameterSet not in PARAMETER_SETS):
+	if ((not isinstance(ParameterSet, int)) or (ParameterSet not in PARAMETER_SETS)):
 		raise ValueError("parameter_set should be 512, 768 or 1024.")
 	Params = PARAMETER_SETS[ParameterSet]
 	k = Params["k"]
+
+	# Validate key and ciphertext lengths so bad input raises ValueError
+	if (not isinstance(Dk, (bytes, bytearray, memoryview))):
+		raise ValueError("Decapsulation key must be bytes of the correct length.")
+	if (not isinstance(C, (bytes, bytearray, memoryview))):
+		raise ValueError("Ciphertext must be bytes of the correct length.")
+	Dk = bytes(Dk)
+	C = bytes(C)
+	if (len(Dk) != 768 * k + 96):
+		raise ValueError("Decapsulation key must be bytes of the correct length.")
+	if (len(C) != 32 * (Params["du"] * k + Params["dv"])):
+		raise ValueError("Ciphertext must be bytes of the correct length.")
 
 	# Parse the decapsulation key into dkPKE, ekPKE, h and z.
 	Dk_PKE = Dk[0:384 * k]
@@ -255,14 +267,20 @@ def ML_KEM_Decaps(Dk, C, ParameterSet):
 	"""
 	# ML-KEM.Decaps (FIPS 203, Algorithm 21), including the input checks from
 	# Section 7.3: ciphertext length, decapsulation key length, and hash check.
-	if (ParameterSet not in PARAMETER_SETS):
+	if ((not isinstance(ParameterSet, int)) or (ParameterSet not in PARAMETER_SETS)):
 		raise ValueError("parameter_set should be 512, 768 or 1024.")
 	Params = PARAMETER_SETS[ParameterSet]
 	k = Params["k"]
-	if (len(C) != 32 * (Params["du"] * k + Params["dv"])):
-		raise ValueError("Ciphertext has the wrong length.")
+	if (not isinstance(C, (bytes, bytearray, memoryview))):
+		raise ValueError("Ciphertext must be bytes of the correct length.")
+	if (not isinstance(Dk, (bytes, bytearray, memoryview))):
+		raise ValueError("Decapsulation key must be bytes of the correct length.")
+	Dk = bytes(Dk)
+	C = bytes(C)
 	if (len(Dk) != 768 * k + 96):
-		raise ValueError("Decapsulation key has the wrong length.")
+		raise ValueError("Decapsulation key must be bytes of the correct length.")
+	if (len(C) != 32 * (Params["du"] * k + Params["dv"])):
+		raise ValueError("Ciphertext must be bytes of the correct length.")
 	if (H(Dk[384 * k:768 * k + 32]) != Dk[768 * k + 32:768 * k + 64]):
 		raise ValueError("Decapsulation key failed the hash check.")
 	return ML_KEM_Decaps_Internal(Dk, C, ParameterSet)
@@ -300,22 +318,29 @@ def Main():
 		K = ML_KEM_Decaps(Dk, Ct, Parameter_Set)
 		Duration = time.time() - Start_Time
 
-		with open("K_decap.bin", "wb") as K_File:
+		K_Fd = os.open("K_decap.bin", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+		os.fchmod(K_Fd, 0o600)
+		with os.fdopen(K_Fd, "wb") as K_File:
 			K_File.write(K)
+
+		Match_Message = "K_encap.bin not found; skipping comparison."
+		if (os.path.exists("K_encap.bin")):
+			try:
+				with open("K_encap.bin", "rb") as K_File:
+					K_Encap = K_File.read()
+			except OSError:
+				Match_Message = "K_encap.bin unreadable; skipping comparison."
+			else:
+				if (K == K_Encap):
+					Match_Message = "Shared secrets match."
+				else:
+					Match_Message = "Shared secrets differ."
 
 		print(f"ML-KEM-{Parameter_Set} decapsulation done.")
 		print(f"dk.bin : {len(Dk)} bytes")
 		print(f"ct.bin : {len(Ct)} bytes")
 		print(f"K_decap.bin : {len(K)} bytes")
-		if (os.path.exists("K_encap.bin")):
-			with open("K_encap.bin", "rb") as K_File:
-				K_Encap = K_File.read()
-			if (K == K_Encap):
-				print("Shared secrets match.")
-			else:
-				print("Shared secrets differ.")
-		else:
-			print("K_encap.bin not found; skipping comparison.")
+		print(Match_Message)
 		print(f"Time Taken = {Duration:.4f} Sec")
 
 	except Exception as Error:

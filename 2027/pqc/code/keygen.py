@@ -121,6 +121,7 @@
 
 import sys
 import hashlib
+import os
 import secrets
 import time
 
@@ -510,9 +511,28 @@ def ML_KEM_KeyGen(ParameterSet, D=None, Z=None):
 		Z: Optional 32-byte implicit-rejection seed; random when omitted.
 	Returns:
 		A pair (ek, dk) of raw byte strings.
+	Raises:
+		ValueError: If the parameter set is invalid or a supplied seed is
+			not 32 bytes.
 	"""
 	# ML-KEM.KeyGen (FIPS 203, Algorithm 19): draw d and z, then run
 	# ML-KEM.KeyGen_internal (Algorithm 16), which calls K-PKE.KeyGen (Algorithm 13).
+	# Validate the parameter set and any caller-supplied seed lengths; both
+	# seeds are exactly 32 bytes 
+	if ((not isinstance(ParameterSet, int)) or (ParameterSet not in PARAMETER_SETS)):
+		raise ValueError("parameter_set should be 512, 768 or 1024.")
+	if ((D is not None) and (not isinstance(D, (bytes, bytearray, memoryview)))):
+		raise ValueError("d seed must be a 32-byte bytes object.")
+	if ((Z is not None) and (not isinstance(Z, (bytes, bytearray, memoryview)))):
+		raise ValueError("z seed must be a 32-byte bytes object.")
+	if (D is not None):
+		D = bytes(D)
+		if (len(D) != 32):
+			raise ValueError("d seed must be a 32-byte bytes object.")
+	if (Z is not None):
+		Z = bytes(Z)
+		if (len(Z) != 32):
+			raise ValueError("z seed must be a 32-byte bytes object.")
 	Params = PARAMETER_SETS[ParameterSet]
 	k = Params["k"]
 	Eta1 = Params["eta1"]
@@ -599,10 +619,26 @@ def Main():
 		Ek, Dk = ML_KEM_KeyGen(Parameter_Set)
 		Duration = time.time() - Start_Time
 
-		with open("ek.bin", "wb") as Ek_File:
-			Ek_File.write(Ek)
-		with open("dk.bin", "wb") as Dk_File:
-			Dk_File.write(Dk)
+		for Output_File in ("ek.bin", "dk.bin"):
+			if (os.path.isdir(Output_File)):
+				raise IsADirectoryError(21, "Is a directory", Output_File)
+		try:
+			with open("ek.bin.tmp", "wb") as Ek_File:
+				Ek_File.write(Ek)
+			Dk_Fd = os.open("dk.bin.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+			os.fchmod(Dk_Fd, 0o600)
+			with os.fdopen(Dk_Fd, "wb") as Dk_File:
+				Dk_File.write(Dk)
+			os.replace("ek.bin.tmp", "ek.bin")
+			os.replace("dk.bin.tmp", "dk.bin")
+		except Exception:
+			for Temp_File in ("ek.bin.tmp", "dk.bin.tmp"):
+				if (os.path.exists(Temp_File)):
+					try:
+						os.remove(Temp_File)
+					except OSError:
+						pass
+			raise
 
 		print(f"ML-KEM-{Parameter_Set} key pair generated.")
 		print(f"ek.bin : {len(Ek)} bytes")
