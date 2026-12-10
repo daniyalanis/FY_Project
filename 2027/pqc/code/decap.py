@@ -159,7 +159,7 @@ import time
 ""
 """
 
-USAGE="Usage : python3 decap.py <parameter_set>"
+USAGE="Usage : python3 decap.py <parameter_set> [--confirm]"
 
 
 # ---------------------------------------------------------------------------
@@ -291,7 +291,7 @@ def Main():
 	"""Run the decapsulation command-line interface."""
 	print("\n")
 
-	if (len(sys.argv) != 2):
+	if (len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--confirm")):
 		print (f"Problem with Arguments!")
 		print (f"\n{USAGE}")
 		exit(1)
@@ -307,12 +307,24 @@ def Main():
 		print (f"Problem with Argument! parameter_set should be 512, 768 or 1024.")
 		print (f"\n{USAGE}")
 		exit(1)
+	Confirm = len(sys.argv) == 3
 
 	try:
 		with open("dk.bin", "rb") as Dk_File:
 			Dk = Dk_File.read()
-		with open("ct.bin", "rb") as Ct_File:
-			Ct = Ct_File.read()
+		if (Confirm):
+			with open("msg.bin", "rb") as Message_File:
+				Message_Payload = Message_File.read()
+			Ct_Length = 32 * (PARAMETER_SETS[Parameter_Set]["du"] * PARAMETER_SETS[Parameter_Set]["k"] + PARAMETER_SETS[Parameter_Set]["dv"])
+			if (len(Message_Payload) < Ct_Length + 12 + 16):
+				raise ValueError("msg.bin is too short.")
+			Ct = Message_Payload[:Ct_Length]
+			Aead_Ciphertext = Message_Payload[Ct_Length:-28]
+			Nonce = Message_Payload[-28:-16]
+			Tag = Message_Payload[-16:]
+		else:
+			with open("ct.bin", "rb") as Ct_File:
+				Ct = Ct_File.read()
 
 		Start_Time = time.time()
 		K = ML_KEM_Decaps(Dk, Ct, Parameter_Set)
@@ -323,24 +335,35 @@ def Main():
 		with os.fdopen(K_Fd, "wb") as K_File:
 			K_File.write(K)
 
-		Match_Message = "K_encap.bin not found; skipping comparison."
-		if (os.path.exists("K_encap.bin")):
-			try:
-				with open("K_encap.bin", "rb") as K_File:
-					K_Encap = K_File.read()
-			except OSError:
-				Match_Message = "K_encap.bin unreadable; skipping comparison."
-			else:
-				if (K == K_Encap):
-					Match_Message = "Shared secrets match."
-				else:
-					Match_Message = "Shared secrets differ."
-
 		print(f"ML-KEM-{Parameter_Set} decapsulation done.")
 		print(f"dk.bin : {len(Dk)} bytes")
-		print(f"ct.bin : {len(Ct)} bytes")
+		print(f"ct.bin : {len(Ct)} bytes" + (" (from msg.bin)" if Confirm else ""))
 		print(f"K_decap.bin : {len(K)} bytes")
-		print(Match_Message)
+		if (Confirm):
+			from aead import AEAD_Decrypt
+			from cryptography.exceptions import InvalidTag
+			print(f"msg.bin : {len(Message_Payload)} bytes")
+			try:
+				Message = AEAD_Decrypt(K, Aead_Ciphertext, Nonce, Tag, Ct)
+			except InvalidTag:
+				print("AEAD authentication failed.")
+			else:
+				print("AEAD authentication passed.")
+				print(f"Decrypted message : {Message.decode(errors='replace')}")
+		else:
+			Match_Message = "K_encap.bin not found; skipping comparison."
+			if (os.path.exists("K_encap.bin")):
+				try:
+					with open("K_encap.bin", "rb") as K_File:
+						K_Encap = K_File.read()
+				except OSError:
+					Match_Message = "K_encap.bin unreadable; skipping comparison."
+				else:
+					if (K == K_Encap):
+						Match_Message = "Shared secrets match."
+					else:
+						Match_Message = "Shared secrets differ."
+			print(Match_Message)
 		print(f"Time Taken = {Duration:.4f} Sec")
 
 	except Exception as Error:

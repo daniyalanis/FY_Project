@@ -149,7 +149,7 @@ import time
 ""
 """
 
-USAGE="Usage : python3 encap.py <parameter_set>"
+USAGE="Usage : python3 encap.py <parameter_set> [--confirm]"
 
 
 # ---------------------------------------------------------------------------
@@ -294,7 +294,7 @@ def Main():
 	"""Run the encapsulation command-line interface."""
 	print("\n")
 
-	if (len(sys.argv) != 2):
+	if (len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--confirm")):
 		print (f"Problem with Arguments!")
 		print (f"\n{USAGE}")
 		exit(1)
@@ -310,6 +310,7 @@ def Main():
 		print (f"Problem with Argument! parameter_set should be 512, 768 or 1024.")
 		print (f"\n{USAGE}")
 		exit(1)
+	Confirm = len(sys.argv) == 3
 
 	try:
 		with open("ek.bin", "rb") as Ek_File:
@@ -319,7 +320,8 @@ def Main():
 		K, Ct = ML_KEM_Encaps(Ek, Parameter_Set)
 		Duration = time.time() - Start_Time
 
-		for Output_File in ("ct.bin", "K_encap.bin"):
+		Output_Files = ("ct.bin", "K_encap.bin", "msg.bin") if Confirm else ("ct.bin", "K_encap.bin")
+		for Output_File in Output_Files:
 			if (os.path.isdir(Output_File)):
 				raise IsADirectoryError(21, "Is a directory", Output_File)
 		try:
@@ -329,10 +331,17 @@ def Main():
 			os.fchmod(K_Fd, 0o600)
 			with os.fdopen(K_Fd, "wb") as K_File:
 				K_File.write(K)
+			if (Confirm):
+				from aead import AEAD_Encrypt
+				AeadCiphertext, Nonce, Tag = AEAD_Encrypt(K, b"MESSAGE_OK", Ct)
+				with open("msg.bin.tmp", "wb") as Message_File:
+					Message_File.write(Ct + AeadCiphertext + Nonce + Tag)
 			os.replace("ct.bin.tmp", "ct.bin")
 			os.replace("K_encap.bin.tmp", "K_encap.bin")
+			if (Confirm):
+				os.replace("msg.bin.tmp", "msg.bin")
 		except Exception:
-			for Temp_File in ("ct.bin.tmp", "K_encap.bin.tmp"):
+			for Temp_File in ("ct.bin.tmp", "K_encap.bin.tmp", "msg.bin.tmp"):
 				if (os.path.exists(Temp_File)):
 					try:
 						os.remove(Temp_File)
@@ -344,6 +353,8 @@ def Main():
 		print(f"ek.bin : {len(Ek)} bytes")
 		print(f"ct.bin : {len(Ct)} bytes")
 		print(f"K_encap.bin : {len(K)} bytes")
+		if (Confirm):
+			print(f"msg.bin : {len(Ct) + len(AeadCiphertext) + len(Nonce) + len(Tag)} bytes")
 		print(f"Time Taken = {Duration:.4f} Sec")
 
 	except Exception as Error:
