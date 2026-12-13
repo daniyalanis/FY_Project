@@ -1,2 +1,3 @@
 # Optional: only for the cryptography-library part of tests/conformance_check.py.
 cryptography>=47.0.0
+liboqs-python

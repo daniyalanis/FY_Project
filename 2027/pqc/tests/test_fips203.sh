@@ -5,17 +5,14 @@
 #
 # Usage : bash test_fips203.sh
 #
-# <parameter_set> : none. This script always tests 512, 768 and 1024, in that
-#                   order. The three Python programs are called for each set.
-#
 # What this Program Does
 #   Runs an end-to-end FIPS 203 ML-KEM check in a fresh temporary directory:
 #     1. keygen.py  -> ek.bin, dk.bin
 #     2. encap.py   -> ct.bin, K_encap.bin
 #     3. decap.py   -> K_decap.bin and the "Shared secrets match." report
 #     4. conformance_check.py -> NIST ACVP vector conformance (240 vectors)
-#        plus cross-checks against the existing `cryptography` library
-#        ML-KEM implementation 
+#        plus cross-checks against the existing `cryptography` and
+#        `liboqs` ML-KEM implementations.
 #   For every parameter set it checks output wording, file byte lengths, and
 #   that the two shared secrets are identical. The script exits 0 only when
 #   all checks pass.
@@ -23,7 +20,7 @@
 # Sample Input/Output Sets
 #   INPUT 1:-  bash test_fips203.sh
 #   OUTPUT 1:- PASS: ML-KEM-512 / PASS: ML-KEM-768 / PASS: ML-KEM-1024
-#              PASS: conformance check (ACVP 240 vectors; library passed)
+#              PASS: conformance check (ACVP vectors: passed; cryptography library: passed; liboqs library: passed)
 #              ALL TESTS PASSED
 # ---------------------------------------------------------------------------
 
@@ -83,10 +80,6 @@ ExpectedSizes() {
 			DK=3168
 			CT=1568
 			;;
-		*)
-			Log "ERROR: Unsupported parameter set: $1"
-			return 1
-			;;
 	esac
 }
 
@@ -137,20 +130,9 @@ RunSet() {
 }
 
 RunConformance() {
-	Log "--- Conformance check (NIST ACVP vectors + cryptography library check) ---"
-	if [ ! -f "$SCRIPT_DIR/conformance_check.py" ]; then
-		Log "SKIP: conformance check (conformance_check.py not found)"
-		return
-	fi
-	if python3 "$SCRIPT_DIR/conformance_check.py" > "$TMP_DIR/conformance.out" 2>&1; then
-		if grep -q "^PASS:" "$TMP_DIR/conformance.out"; then
-			Log "$(grep "^PASS:" "$TMP_DIR/conformance.out")"
-		else
-			Log "SKIP: conformance check (no PASS reported)"
-		fi
-	else
+	Log "--- Conformance check (NIST ACVP vectors + cryptography/liboqs checks) ---"
+	if ! python3 "$SCRIPT_DIR/conformance_check.py"; then
 		Log "FAIL: conformance check"
-		cat "$TMP_DIR/conformance.out"
 		FAILURES=$((FAILURES + 1))
 	fi
 }
