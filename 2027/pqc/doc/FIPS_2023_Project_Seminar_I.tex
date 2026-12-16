@@ -1,0 +1,469 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{Boadilla}
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{enumerate items}[default]
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,mathtools,booktabs,tabularx,array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage{hyperref}
+\definecolor{Navy}{HTML}{17324D}
+\definecolor{Teal}{HTML}{087E83}
+\definecolor{PaleTeal}{HTML}{EAF4F4}
+\definecolor{Slate}{HTML}{455564}
+\definecolor{LightLine}{HTML}{D8E1E8}
+\setbeamercolor{structure}{fg=Teal}
+\setbeamercolor{palette primary}{bg=Navy,fg=white}
+\setbeamercolor{palette secondary}{bg=Navy!90,fg=white}
+\setbeamercolor{palette tertiary}{bg=Navy!80,fg=white}
+\setbeamercolor{palette quaternary}{bg=Navy,fg=white}
+\setbeamercolor{frametitle}{fg=Navy,bg=white}
+\setbeamercolor{title}{fg=Navy}
+\setbeamercolor{subtitle}{fg=Slate}
+\setbeamercolor{block title}{fg=white,bg=Navy}
+\setbeamercolor{block body}{fg=Slate,bg=Navy!4}
+\setbeamercolor{alerted text}{fg=Teal}
+\setbeamercolor{normal text}{fg=Slate,bg=white}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamersize{text margin left=0.72cm,text margin right=0.72cm}
+\setbeamertemplate{frametitle}{%
+  \vspace{0.12em}%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=3.0ex,dp=1.0ex,leftskip=0.72cm,rightskip=0.5cm]{frametitle}%
+    \insertframetitle
+  \end{beamercolorbox}%
+  \vspace{-0.25em}\hspace{0.72cm}{\color{Teal}\rule{0.9cm}{1.4pt}}%
+  \vspace{0.28em}%
+}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{%
+    \begin{beamercolorbox}[wd=.84\paperwidth,ht=2.5ex,dp=0.9ex,leftskip=0.72cm]{author in head/foot}%
+      \color{white}\insertshorttitle
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.16\paperwidth,ht=2.5ex,dp=0.9ex,rightskip=0.55cm plus 1fil]{date in head/foot}%
+      \hspace{0.35cm}\color{white}\insertframenumber\,/\,13
+    \end{beamercolorbox}%
+  }\vskip0pt\color{Teal}\rule{\paperwidth}{0.7pt}%
+}
+\newcommand{\Rq}{\mathcal{R}_q}
+\newcommand{\KEM}{\textsc{ML-KEM}}
+\newcommand{\PKE}{\textsc{K-PKE}}
+\newcommand{\B}{\{0,1\}}
+\title[ML-KEM FIPS 203]{Implementation and Demonstration of ML-KEM (FIPS 203)}
+\author[Sarcar, Anis, Roy]{Sarbo Sarcar \and Daniyal Anis \and Srijani Roy}
+\institute{Department of Information Technology\\Jadavpur University}
+\date{}
+\begin{document}
+
+% 1
+\begin{frame}[plain]
+  \vspace{1.0cm}\centering
+  {\color{Teal}\rule{1.1cm}{2pt}}\\[0.48cm]
+  {\LARGE\bfseries\color{Navy} Implementation and Demonstration of\\[0.12cm] ML-KEM (FIPS 203)}\\[0.58cm]
+  {\large B.E. Final Year Project Seminar}\\[0.82cm]
+  {\normalsize Sarbo Sarcar \quad Daniyal Anis \quad Srijani Roy}\\[0.1cm]
+  {\small \ \ \ 002311001011 \quad 002311001022 \quad 002311001026}\\[0.2cm]
+  {\small Department of Information Technology\\Jadavpur University}
+  \vfill
+\end{frame}
+
+% Agenda
+\begin{frame}{Agenda}
+  \begin{enumerate}
+    \setlength{\itemsep}{0.62em}
+    \item Project Overview
+    \item ML-KEM and FIPS 203
+    \item System Architecture and Protocol Sequence
+    \item Key Generation
+    \item Encapsulation
+    \item Decapsulation
+    \item Testing and Conformance Checks
+    \item AEAD Integration
+  \end{enumerate}
+\end{frame}
+
+% 2
+\begin{frame}{Project Overview and Deliverables}
+\begin{columns}[T,onlytextwidth]
+\column{0.53\textwidth}
+\begin{itemize}\setlength\itemsep{0.48em}
+\item Implement the three ML-KEM operations: key generation, encapsulation and decapsulation.
+\item Support ML-KEM-512, ML-KEM-768 and ML-KEM-1024.
+\item Provide terminal execution and a browser interface.
+\item Validate outputs with ACVP vectors and standard implementation with our independent implementation.
+\end{itemize}
+\column{0.43\textwidth}
+\begin{block}{Project structure}
+\small\ttfamily
+.\\
+\quad code/\\
+\qquad aead.py\\
+\qquad decap.py\\
+\qquad encap.py\\
+\qquad keygen.py\\
+\quad tests/\\
+\quad web/\\
+\end{block}
+\end{columns}
+\end{frame}
+
+% 3
+\begin{frame}{ML-KEM and FIPS 203}
+\begin{itemize}\setlength\itemsep{0.24em}
+\item FIPS 203 standardizes ML-KEM, a post-quantum key-encapsulation mechanism based on Module Learning With Errors (Module-LWE).
+\item Its interface establishes a 32-byte shared secret over an insecure channel; symmetric cryptography can then use that secret.
+\end{itemize}
+\vspace{-0.06cm}
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\small},box/.style={draw=Teal,rounded corners,fill=PaleTeal,minimum width=1.75cm,minimum height=0.68cm,align=center},arr/.style={-{Latex[length=2mm]},thick,draw=Navy}]
+\node[box] (kg) at (0,0) {KeyGen};
+\node[box,minimum width=1.05cm] (ek) at (2.15,0.45) {$ek$};
+\node[box,minimum width=1.05cm] (dk) at (2.15,-0.45) {$dk$};
+\node[box] (en) at (5.25,0.45) {Encaps$(ek)$};
+\node[box] (de) at (8.55,0.45) {Decaps$(dk,c)$};
+\node[box,minimum width=1.05cm] (K1) at (5.25,-0.72) {$K$};
+\node[box,minimum width=1.05cm] (K2) at (8.55,-0.72) {$K'$};
+\draw[arr] (kg.east)--(ek.west);
+\draw[arr] (kg.east)--(dk.west);
+\draw[arr] (ek.east)--node[above,font=\scriptsize]{public $ek$}(en.west);
+\draw[arr] (en.east)--node[above,font=\scriptsize]{\ \ \ \ ciphertext $c$\ \ \ \ \ }(de.west);
+\draw[arr] (en.south)--(K1.north);
+\draw[arr] (de.south)--(K2.north);
+\node[below=0.04cm of K1,font=\scriptsize] {shared secret};
+\node[below=0.04cm of K2,font=\scriptsize] {same secret};
+\end{tikzpicture}
+\end{center}
+\vspace{-0.08cm}
+\begin{center}
+\begin{minipage}{0.82\linewidth}
+\centering\scriptsize
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & ML-KEM-768\\
+\midrule
+Ring degree $n$ & 256\\
+Modulus $q$ & 3329\\
+Module rank $k$ & 3\\
+Key / ciphertext sizes & $ek$: 1184 B; $dk$: 2400 B; $c$: 1088 B\\
+Shared secret & 32 B\\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{center}
+\end{frame}
+
+% 4
+\begin{frame}{System Architecture and Protocol Sequence}
+\begin{columns}[T,onlytextwidth]
+\column{0.47\textwidth}
+\centering\textbf{Implementation architecture}\vspace{0.12cm}
+\begin{tikzpicture}[every node/.style={font=\scriptsize},b/.style={draw=Navy,rounded corners,fill=PaleTeal,minimum width=1.2cm,minimum height=0.52cm,align=center},a/.style={-{Latex[length=1.7mm]},thick,draw=Teal}]
+\node[b,minimum width=2.0cm] (ui) at (0,0) {Interface\\GUI / TUI};
+\node[b] (kg) at (-1.45,-1.12) {keygen};
+\node[b] (en) at (0,-1.12) {encap};
+\node[b] (de) at (1.45,-1.12) {decap};
+\node[b,minimum width=3.8cm] (out) at (0,-2.28) {Output artifacts\\$ek,dk,c,K,msg$};
+\draw[a] (ui.south west)--(kg.north);
+\draw[a] (ui.south)--(en.north);
+\draw[a] (ui.south east)--(de.north);
+\draw[a] (kg.south)--(out.north west);
+\draw[a] (en.south)--(out.north);
+\draw[a] (de.south)--(out.north east);
+\draw[a] (out.west) -- ++(-0.42,0) |- (ui.west);
+\end{tikzpicture}
+\vspace{0.05cm}
+\\
+\footnotesize Interface invokes the operation modules and receives their output artifacts.
+\column{0.51\textwidth}
+\centering\textbf{Operation sequence}\vspace{0.12cm}
+\begin{tikzpicture}[
+    x=1cm,y=0.78cm,
+    every node/.style={font=\scriptsize},
+    msg/.style={-{Latex[length=1.8mm]},thick,draw=Teal},
+    time/.style={dashed,thick},
+    process/.style={
+        draw=Teal,
+        thick,
+        fill=white,
+        rectangle,
+        minimum width=1.35cm,
+        minimum height=0.42cm,
+        align=center,
+        inner sep=2pt
+    }
+]
+% Participants
+\node[font=\small\bfseries] (A) at (0,0) {Alice};
+\node[font=\small\bfseries] (B) at (4.4,0) {Bob};
+% timelines (time flows downwards)
+\draw[time] (0,-0.35)--(0,-5.2);
+\draw[time] (4.4,-0.35)--(4.4,-5.2);
+% Alice: Key Generation
+\node[process] at (0,-0.8) {KeyGen};
+% Alice sends encapsulation key to Bob
+\draw[msg] (0,-1.5)--(4.4,-1.5)
+    node[midway,above,fill=white,inner sep=1pt]
+    {send $ek$};
+% Bob: Encapsulation
+\node[process] at (4.4,-2.2) {Encaps$(ek)$};
+% Bob sends ciphertext to Alice
+\draw[msg] (4.4,-2.95)--(0,-2.95)
+    node[midway,above,fill=white,inner sep=1pt]
+    {send $c$};
+% Alice: Decapsulation
+\node[process] at (0,-3.7) {Decaps$(dk,c)$};
+% Shared secret
+\node[align=center,font=\scriptsize] at (2.2,-4.65)
+    {$K_{Alice}=K_{Bob}$\\
+    (32-byte shared secret)};
+\end{tikzpicture}
+\end{columns}
+\end{frame}
+
+% 5 -- reused from the earlier FIPS 203 deck
+\begin{frame}{ML-KEM Key Generation}
+  \small
+  \textbf{Goal:} generate public encapsulation key $ek$ and private decapsulation key $dk$.\par\vspace{0.10cm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.57\textwidth}
+      \footnotesize
+      \begin{enumerate}
+        \setlength{\itemsep}{0.08em}
+        \item Sample independent 32-byte seeds $d,z$ using an approved random bit generator (RBG).
+        \item Expand the seeds using the one-byte encoding of $k$:
+          \[
+            (\rho,\sigma)=G(d\parallel\operatorname{byte}(k)).
+          \]
+        \item Use $\rho$ to expand $\widehat A$; use $\sigma$ to sample small vectors $s,e$. Compute:
+          \[
+            \widehat s=\operatorname{NTT}(s),\quad
+            \widehat e=\operatorname{NTT}(e),\quad
+            \widehat t=\widehat A\circ\widehat s+\widehat e.
+          \]
+        \item Encode the keys:
+          \[
+            \begin{aligned}
+              ek&=\operatorname{ByteEncode}_{12}(\widehat t)\parallel\rho,\\[-1pt]
+              dk&=\operatorname{ByteEncode}_{12}(\widehat s)\parallel ek\parallel H(ek)\parallel z.
+            \end{aligned}
+          \]
+      \end{enumerate}
+    \column{0.40\textwidth}
+      \begin{alertblock}{What do $\rho$ and $\sigma$ mean?}
+        \footnotesize
+        \begin{itemize}
+          \setlength{\itemsep}{0.22em}
+          \item $\rho$: public 32-byte seed appended to $ek$ and used to regenerate $\widehat A$.
+          \item $\sigma$: 32-byte seed expanded to sample the secret vector $s$ and error vector $e$.
+        \end{itemize}
+      \end{alertblock}
+      \vspace{0.02cm}
+      \begin{beamercolorbox}[rounded=true,sep=0.38em,wd=\linewidth]{block body}
+        \scriptsize
+        NTT: Number-Theoretic Transform; $\widehat{\;}$ denotes the NTT representation; $\circ$ is pointwise multiplication; $\parallel$ denotes byte concatenation.\\[2pt]
+        $H=\mathrm{SHA3\mbox{-}256}$; $G=\mathrm{SHA3\mbox{-}512}$.
+      \end{beamercolorbox}
+  \end{columns}
+\end{frame}
+
+% 6 -- reused from the earlier FIPS 203 deck
+\begin{frame}{Encapsulation: Generate the Shared Secret}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.47\textwidth}
+      \begin{block}{Inputs and computation}
+        \small
+        \begin{enumerate}
+          \setlength{\itemsep}{0.26em}
+          \item Input: checked public encapsulation key $ek$.
+          \item Sample fresh random $m\in\{0,1\}^{256}$ (32 bytes).
+          \item Derive $(K,r)=G(m\parallel H(ek))$; $r$ is the encryption randomness.
+          \item Compute $c=\PKE.\mathrm{Encrypt}(ek,m,r)$.
+        \end{enumerate}
+      \end{block}
+      \footnotesize\textbf{Output:} $K$ (32 bytes) and ciphertext $c$.
+    \column{0.51\textwidth}
+      \centering
+      \vspace{0.25cm}
+      \begin{tikzpicture}[
+        node distance=0.34cm,
+        flow/.style={draw=Navy,rounded corners=2pt,fill=PaleTeal,align=center,
+                     text width=5.45cm,minimum height=0.66cm,font=\small,inner sep=4pt},
+        output/.style={draw=Teal,rounded corners=2pt,fill=Teal!8,align=center,
+                       text width=5.45cm,minimum height=0.62cm,font=\small,inner sep=4pt},
+        arr/.style={-{Latex[length=2mm]},thick,draw=Teal}
+      ]
+        \node[flow] (input) {\textbf{Input}\quad checked key $ek$ and fresh $m$};
+        \node[flow,below=of input] (derive) {\textbf{Derive}\quad $(K,r)=G(m\parallel H(ek))$};
+        \node[flow,below=of derive] (encrypt) {\textbf{Encrypt}\quad $c=\PKE.\mathrm{Encrypt}(ek,m,r)$};
+        \node[output,below=of encrypt] (result) {\textbf{Return}\quad $(K,c)$};
+        \draw[arr] (input) -- (derive);
+        \draw[arr] (derive) -- (encrypt);
+        \draw[arr] (encrypt) -- (result);
+      \end{tikzpicture}
+  \end{columns}
+  \vspace{0.02cm}
+  \begin{center}\scriptsize $\PKE$ is ML-KEM's internal public-key encryption component; it is not a stand-alone scheme. The ciphertext $c$, not $K$, is sent to the decapsulating party.\end{center}
+\end{frame}
+
+% 7 -- reused from the earlier FIPS 203 deck
+\begin{frame}{Decapsulation: Recover the Shared Secret}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \column{0.57\textwidth}
+      \textbf{Inputs:} checked decapsulation key $dk$ and ciphertext $c$. No fresh randomness is used.
+      \vspace{0.10cm}
+      \footnotesize
+      \begin{enumerate}
+        \setlength{\itemsep}{0.17em}
+        \item Parse: $dk\mapsto(dk_{\PKE},ek_{\PKE},h,z)$, where $h=H(ek)$ is stored in $dk$.
+        \item Decrypt: $m'=\PKE.\mathrm{Decrypt}(dk_{\PKE},c)$.
+        \item Derive: $(K',r')=G(m'\parallel h)$.
+        \item Re-encrypt: $c'=\PKE.\mathrm{Encrypt}(ek_{\PKE},m',r')$.
+      \end{enumerate}
+    \column{0.40\textwidth}
+      \begin{block}{Implicit rejection}
+        \centering
+        \footnotesize
+        Compute the fallback secret:
+        \[
+          \overline K=J(z\parallel c).
+        \]
+        Compare the ciphertexts:
+        \[
+          K_{\mathrm{out}}=
+          \begin{cases}
+            K', & c'=c,\\[2pt]
+            \overline K, & c'\ne c.
+          \end{cases}
+        \]
+        Return $K_{\mathrm{out}}$ (32 bytes).\\[2pt]
+        $J(x)=\mathrm{SHAKE256}(x,256\text{ bits})$.\\[2pt]
+        \scriptsize The comparison flag remains secret.
+      \end{block}
+  \end{columns}
+  \vspace{0.06cm}
+  \begin{beamercolorbox}[rounded=true,sep=0.30em,wd=\linewidth,center]{block body}
+    \scriptsize
+    \textbf{Flow:}\quad Parse $dk,c$ $\longrightarrow$ decrypt $\longrightarrow$ derive $K',r'$ $\longrightarrow$ re-encrypt $c'$ $\longrightarrow$ compare $c'$ with $c$ $\longrightarrow$ select $K_{\mathrm{out}}$.
+  \end{beamercolorbox}
+\end{frame}
+
+% 8
+\begin{frame}{Testing and Conformance Checks}
+\begin{columns}[T,onlytextwidth]
+\column{0.47\textwidth}
+\begin{block}{End-to-end shell test}
+\texttt{tests/test\_fips203.sh}
+\footnotesize
+\begin{itemize}\itemsep0.22em
+\item Runs \texttt{keygen} $\rightarrow$ \texttt{encap} $\rightarrow$ \texttt{decap} in a fresh temporary directory for all three parameter sets.
+\item Checks exit status, printed wording, and exact byte lengths of \texttt{ek}, \texttt{dk} and \texttt{ct}; $K$ is 32 bytes.
+\item Confirms $K_{\mathrm{encap}} = K_{\mathrm{decap}}$ byte-for-byte.
+\item Then runs \texttt{conformance\_check.py}; prints \texttt{ALL TESTS PASSED} and exits 0 only if every check passes.
+\end{itemize}
+\end{block}
+\column{0.47\textwidth}
+\begin{block}{ACVP and independent cross-check}
+\texttt{tests/conformance\_check.py}
+\footnotesize
+\begin{itemize}\itemsep0.22em
+\item \textbf{240 NIST ACVP vectors} (vendored): 75 keyGen, 75 encapsulation, 30 decapsulation and 60 key checks --- byte-exact \texttt{ek}, \texttt{dk}, $K$, \texttt{ct}.
+\item \textbf{\texttt{cryptography}} (OpenSSL): ML-KEM-768/1024 checked in both directions.
+\item \textbf{\texttt{liboqs}}: ML-KEM-512/768/1024 with deterministic seeds, compared byte-for-byte.
+\end{itemize}
+\end{block}
+\end{columns}
+\vspace{0.16cm}
+\footnotesize
+\textbf{Coverage}
+\begin{itemize}\itemsep0.16em
+\item All three ML-KEM parameter sets.
+\item Deterministic ACVP test vectors.
+\item Cross-implementation interoperability.
+\end{itemize}
+\end{frame}
+
+% 9
+\begin{frame}{AEAD Integration: AES-256-GCM Confirmation}
+\begin{itemize}\setlength\itemsep{0.38em}
+\item The optional confirmation path uses the 32-byte ML-KEM shared secret as an AES-256-GCM key for Authenticated Encryption with Associated Data (AEAD).
+\item Encapsulation encrypts the demonstration plaintext \texttt{MESSAGE\_OK}; ciphertext $c$ is supplied as associated data.
+\item The payload in \texttt{msg.bin} is concatenated as follows:
+\end{itemize}
+\begin{center}
+\begin{tikzpicture}[node distance=0pt,every node/.style={font=\small},seg/.style={draw=Navy,minimum height=0.78cm,align=center}]
+\node[seg,fill=PaleTeal,minimum width=2.0cm] (ct) {$c$\\KEM ciphertext};
+\node[seg,fill=blue!7,minimum width=2.5cm,right=of ct] (ac) {AEAD ciphertext};
+\node[seg,fill=orange!12,minimum width=1.35cm,right=of ac] (no) {Nonce\\12 B};
+\node[seg,fill=red!8,minimum width=1.35cm,right=of no] (ta) {Tag\\16 B};
+\end{tikzpicture}
+\end{center}
+\begin{itemize}\setlength\itemsep{0.36em}
+\item Decapsulation recovers $K'$; AES-GCM verifies and decrypts using $K'$ and $c$.
+\item Successful authentication and plaintext recovery confirm the derived key at application level; this is separate from ML-KEM itself.
+\end{itemize}
+\end{frame}
+
+% 10
+% \begin{frame}{Frontend: FastAPI and Browser Workflow}
+% \begin{columns}[T,onlytextwidth]
+% \column{0.55\textwidth}
+% \begin{itemize}\setlength\itemsep{0.38em}
+% \item FastAPI exposes key generation, encapsulation and decapsulation as HTTP operations.
+% \item The interface accepts hexadecimal or uploaded binary inputs and supports random or deterministic key generation.
+% \item Results show execution ID, parameter set, elapsed time, output sizes, hex previews and binary downloads.
+% \item Logs and verification status make each operation inspectable.
+% \end{itemize}
+% \column{0.41\textwidth}
+% \begin{block}{HTTP endpoints}
+% \footnotesize\ttfamily
+% POST /api/keygen/run\\[3pt]
+% POST /api/operations/encapsulate\\[3pt]
+% POST /api/operations/decapsulate\\[3pt]
+% % GET /api/keygen/download/{run\_id}/{name}\\[3pt]
+% % GET /api/operations/download/{run\_id}/{name}\\
+% \end{block}
+% \end{columns}
+% \end{frame}
+
+% 11
+\begin{frame}{Conclusion and Project Outcomes}
+\begin{itemize}\setlength\itemsep{0.45em}
+\item Implemented ML-KEM key generation, encapsulation and decapsulation for all three FIPS 203 parameter sets.
+\item Added binary artifact handling and optional AES-256-GCM confirmation using the derived shared secret.
+\item Built a FastAPI browser interface alongside terminal execution.
+\item Added end-to-end checks, 240 ACVP vector checks and cross-implementation interoperability tests.
+\end{itemize}
+\vspace{0.24cm}
+\begin{center}
+\begin{minipage}{0.78\linewidth}
+\begin{block}{Project result}
+\centering\small
+A modular, testable ML-KEM implementation with command-line and interactive execution paths.
+\end{block}
+\end{minipage}
+\end{center}
+\end{frame}
+
+% 12
+\begin{frame}{References}
+\small
+\begin{enumerate}\setlength\itemsep{0.55em}
+\item National Institute of Standards and Technology. (2024). \emph{Module-Lattice-Based Key-Encapsulation Mechanism Standard}. FIPS PUB 203.\\\url{https://doi.org/10.6028/NIST.FIPS.203}
+\item Alagic, G., Barker, E., Chen, L., Moody, D., Robinson, A., Silberg, H., and Waller, N. (2025). \emph{Recommendations for Key-Encapsulation Mechanisms}. NIST SP 800-227.\\\url{https://doi.org/10.6028/NIST.SP.800-227}
+\item National Institute of Standards and Technology. \emph{ACVP Server: JSON validation vectors}.\\\url{https://github.com/usnistgov/ACVP-Server/tree/master/gen-val/json-files}
+\end{enumerate}
+\end{frame}
+
+% 13
+\begin{frame}[plain]
+\vfill\centering
+{\Huge\bfseries\color{Navy}Thank you!}\\[0.7cm]
+{\Large Demonstration / Q\&A}
+\vfill
+\end{frame}
+\end{document}
